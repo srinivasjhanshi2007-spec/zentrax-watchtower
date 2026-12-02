@@ -1,222 +1,475 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useMemo, useState } from "react";
-import { makeTx, randomTx, type Tx, type Tier } from "@/lib/risk";
+import {
+  ArrowDown,
+  ArrowRight,
+  ArrowUpRight,
+  BrainCircuit,
+  Braces,
+  Code2,
+  Download,
+  ExternalLink,
+  FileText,
+  Github,
+  GraduationCap,
+  LayoutGrid,
+  Linkedin,
+  Mail,
+  Menu,
+  Moon,
+  Send,
+  Sun,
+  Terminal,
+  Trophy,
+  X,
+} from "lucide-react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { PortfolioScene } from "@/components/portfolio/PortfolioScene";
+import { portfolioData, type PortfolioProject, type ProjectCategory } from "@/data/portfolio";
 
-export const Route = createFileRoute("/")({
-  head: () => ({
-    meta: [
-      { title: "ZentraX SentinelAI — Simulated Fraud Risk Dashboard" },
-      { name: "description", content: "Hackathon prototype: real-time simulated transaction risk scoring with explainable baseline rules." },
-      { property: "og:title", content: "ZentraX SentinelAI" },
-      { property: "og:description", content: "Explainable baseline fraud-risk demo for IBM Z Datathon 2026." },
-      { property: "og:type", content: "website" },
-      { name: "twitter:card", content: "summary" },
-    ],
-  }),
-  component: App,
-});
+const navigation = [
+  { id: "home", label: "Home" },
+  { id: "about", label: "About" },
+  { id: "skills", label: "Skills" },
+  { id: "projects", label: "Projects" },
+  { id: "achievements", label: "Achievements" },
+  { id: "contact", label: "Contact" },
+] as const;
 
-const seed = (): Tx[] => Array.from({ length: 12 }, randomTx);
-const tierCls: Record<Tier, string> = {
-  low: "bg-success/15 text-success",
-  medium: "bg-warning/15 text-warning",
-  high: "bg-destructive/20 text-destructive",
-};
-function Badge({ tier }: { tier: Tier }) {
-  return <span className={`rounded px-2 py-0.5 text-xs font-semibold uppercase ${tierCls[tier]}`}>{tier}</span>;
-}
-function Card({ title, children, className = "" }: { title?: string; children: React.ReactNode; className?: string }) {
+const projectFilters: Array<"All Projects" | ProjectCategory> = [
+  "All Projects",
+  "Java",
+  "Web Development",
+  "Other",
+];
+
+const skillIcons = {
+  code: Code2,
+  braces: Braces,
+  terminal: Terminal,
+  layout: LayoutGrid,
+  brain: BrainCircuit,
+} as const;
+
+function SectionHeading({
+  index,
+  title,
+  subtitle,
+}: {
+  index: string;
+  title: string;
+  subtitle: string;
+}) {
   return (
-    <section className={`rounded-xl border border-border bg-card p-4 ${className}`}>
-      {title && <h2 className="mb-3 text-sm font-semibold uppercase tracking-wider text-muted-foreground">{title}</h2>}
-      {children}
-    </section>
+    <div className="portfolio-section-heading">
+      <p className="portfolio-eyebrow"><span>{index}</span> / FIELD NOTES</p>
+      <h2 className="font-portfolio-display">{title}</h2>
+      <p>{subtitle}</p>
+    </div>
+  );
+}
+
+function ProjectArtwork({ project }: { project: PortfolioProject }) {
+  return (
+    <div className={`portfolio-project-art portfolio-project-art-${project.visual}`} aria-label={`Concept artwork for ${project.title}`}>
+      <div className="portfolio-art-chrome">
+        <span />
+        <span />
+        <span />
+        <span className="portfolio-art-label">CONCEPT PREVIEW</span>
+      </div>
+      {project.visual === "records" && (
+        <div className="portfolio-records-preview" aria-hidden="true">
+          <div className="portfolio-records-heading"><span>STUDENT RECORDS</span><span className="portfolio-records-action" /></div>
+          <div className="portfolio-records-columns"><i /><i /><i /><i /></div>
+          {[0, 1, 2, 3].map((row) => (
+            <div className="portfolio-records-row" key={row}><i /><i /><i /><i /></div>
+          ))}
+        </div>
+      )}
+      {project.visual === "calculator" && (
+        <div className="portfolio-calculator-preview" aria-hidden="true">
+          <div className="portfolio-calculator-display"><span>CALCULATOR</span><strong>12 + 08</strong></div>
+          <div className="portfolio-calculator-keys">{["AC", "±", "%", "÷", "7", "8", "9", "×", "4", "5", "6", "−"].map((key) => <i key={key}>{key}</i>)}</div>
+        </div>
+      )}
+      {project.visual === "gallery" && (
+        <div className="portfolio-gallery-preview" aria-hidden="true">
+          <div className="portfolio-gallery-tile portfolio-gallery-tile-large"><span /></div>
+          <div className="portfolio-gallery-tile"><span /></div>
+          <div className="portfolio-gallery-tile"><span /></div>
+          <div className="portfolio-gallery-tile"><span /></div>
+          <div className="portfolio-gallery-tile"><span /></div>
+        </div>
+      )}
+      <span className="portfolio-art-disclaimer">Illustrative artwork · not a project screenshot</span>
+    </div>
   );
 }
 
 function App() {
-  const [txs, setTxs] = useState<Tx[]>([]);
-  const [live, setLive] = useState(false);
-  const [sel, setSel] = useState<Tx | null>(null);
-  const [q, setQ] = useState("");
-  const [sort, setSort] = useState<{ k: keyof Tx; d: 1 | -1 }>({ k: "time", d: -1 });
-  const [reviewed, setReviewed] = useState<Set<string>>(new Set());
-  const [form, setForm] = useState({ amount: "250", usual: "80", loc: "no", freq: "3" });
+  const [theme, setTheme] = useState<"dark" | "light">("dark");
+  const [activeSection, setActiveSection] = useState("home");
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [filter, setFilter] = useState<(typeof projectFilters)[number]>("All Projects");
+  const [selectedProject, setSelectedProject] = useState<PortfolioProject | null>(null);
+  const [resumeNotice, setResumeNotice] = useState(false);
+  const [contactStatus, setContactStatus] = useState("");
 
-  useEffect(() => setTxs(seed()), []);
   useEffect(() => {
-    if (!live) return;
-    const id = setInterval(() => setTxs((p) => [randomTx(), ...p].slice(0, 300)), 1500);
-    return () => clearInterval(id);
-  }, [live]);
+    const savedTheme = window.localStorage.getItem("vj-portfolio-theme");
+    if (savedTheme === "dark" || savedTheme === "light") setTheme(savedTheme);
+  }, []);
 
-  const flagged = txs.filter((t) => t.tier !== "low");
-  const high = txs.filter((t) => t.tier === "high");
-  const avg = txs.length ? txs.reduce((s, t) => s + t.procMs, 0) / txs.length : 0;
-  const alerts = flagged.filter((t) => !reviewed.has(t.id));
+  useEffect(() => {
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const visible = entries
+          .filter((entry) => entry.isIntersecting)
+          .sort((left, right) => right.intersectionRatio - left.intersectionRatio)[0];
+        if (visible) setActiveSection(visible.target.id);
+      },
+      { rootMargin: "-22% 0px -62% 0px", threshold: [0.05, 0.2, 0.45] },
+    );
+    for (const section of navigation) {
+      const element = document.getElementById(section.id);
+      if (element) observer.observe(element);
+    }
+    return () => observer.disconnect();
+  }, []);
 
-  const rows = useMemo(() => {
-    const s = q.toLowerCase();
-    return txs
-      .filter((t) => !s || [t.id, t.account, t.merchant, t.tier].some((v) => v.toLowerCase().includes(s)))
-      .sort((a, b) => (a[sort.k] > b[sort.k] ? 1 : a[sort.k] < b[sort.k] ? -1 : 0) * sort.d);
-  }, [txs, q, sort]);
-
-  const submit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const amount = Number(form.amount), usual = Number(form.usual), freq = Number(form.freq);
-    if (!(amount > 0) || !(usual > 0) || !(freq >= 0)) return;
-    const t = makeTx({ amount, usualAmount: usual, unusualLocation: form.loc === "yes", recentCount: freq }, "Manual Entry");
-    setTxs((p) => [t, ...p]);
-    setSel(t);
-  };
-  const th = (k: keyof Tx, label: string) => (
-    <th className="cursor-pointer px-2 py-2 text-left hover:text-foreground" onClick={() => setSort((s) => ({ k, d: s.k === k ? (s.d === 1 ? -1 : 1) : -1 }))}>
-      {label}{sort.k === k ? (sort.d === 1 ? " ▲" : " ▼") : ""}
-    </th>
+  const filteredProjects = useMemo(
+    () => filter === "All Projects"
+      ? portfolioData.projects
+      : portfolioData.projects.filter((project) => project.category === filter),
+    [filter],
   );
-  const input = "w-full rounded-md border border-input bg-background px-3 py-2 text-sm";
+
+  const updateTheme = () => {
+    const nextTheme = theme === "dark" ? "light" : "dark";
+    window.localStorage.setItem("vj-portfolio-theme", nextTheme);
+    setTheme(nextTheme);
+  };
+
+  const submitContactForm = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setContactStatus("This form is not connected to message delivery. Your message was not sent or stored; add a verified email service before using it.");
+  };
+
+  const downloadResume = () => {
+    setResumeNotice(true);
+  };
+
+  const openMenuLink = () => setMenuOpen(false);
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-background to-surface">
-      <div className="bg-warning/15 py-2 text-center text-xs font-medium text-warning">
-        DEMO PROTOTYPE · All data is simulated and fictional · Baseline rule-based scoring, not a trained model or real fraud predictor
-      </div>
-      <header className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-6">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">ZentraX <span className="text-primary">SentinelAI</span></h1>
-          <p className="text-sm text-muted-foreground">IBM Z Datathon 2026 · Real-Time AI for Critical Decisions</p>
-        </div>
-        <div className="flex gap-2">
-          <button onClick={() => setLive((l) => !l)} className="rounded-md bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:opacity-90">
-            {live ? "❚❚ Pause feed" : "▶ Start live feed"}
-          </button>
-          <button onClick={() => { setTxs(seed()); setReviewed(new Set()); setSel(null); }} className="rounded-md border border-border px-4 py-2 text-sm hover:bg-accent">Reset</button>
-        </div>
+    <div className={`portfolio-shell ${theme === "light" ? "portfolio-light" : ""}`}>
+      <header className="portfolio-nav-wrap">
+        <nav className="portfolio-nav portfolio-panel" aria-label="Primary navigation">
+          <a className="portfolio-brand" href="#home" onClick={openMenuLink} aria-label="Vadde Jhanshi, home">
+            <span className="portfolio-brand-mark">VJ</span>
+            <span className="portfolio-brand-name">Vadde Jhanshi</span>
+          </a>
+          <div className="portfolio-nav-links">
+            {navigation.map((item) => (
+              <a
+                className={activeSection === item.id ? "portfolio-nav-link is-active" : "portfolio-nav-link"}
+                href={`#${item.id}`}
+                key={item.id}
+                aria-current={activeSection === item.id ? "location" : undefined}
+              >
+                {item.label}
+              </a>
+            ))}
+          </div>
+          <div className="portfolio-nav-actions">
+            <Button
+              variant="ghost"
+              size="icon"
+              className="portfolio-icon-button"
+              onClick={updateTheme}
+              aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} theme`}
+              title={`Switch to ${theme === "dark" ? "light" : "dark"} theme`}
+            >
+              {theme === "dark" ? <Sun aria-hidden="true" /> : <Moon aria-hidden="true" />}
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="portfolio-icon-button portfolio-mobile-menu-toggle"
+              onClick={() => setMenuOpen((open) => !open)}
+              aria-label={menuOpen ? "Close navigation menu" : "Open navigation menu"}
+              aria-expanded={menuOpen}
+              title={menuOpen ? "Close menu" : "Open menu"}
+            >
+              {menuOpen ? <X aria-hidden="true" /> : <Menu aria-hidden="true" />}
+            </Button>
+          </div>
+          {menuOpen && (
+            <div className="portfolio-mobile-menu">
+              {navigation.map((item) => (
+                <a
+                  className={activeSection === item.id ? "portfolio-mobile-link is-active" : "portfolio-mobile-link"}
+                  href={`#${item.id}`}
+                  key={item.id}
+                  onClick={openMenuLink}
+                >
+                  {item.label}<ArrowUpRight aria-hidden="true" />
+                </a>
+              ))}
+            </div>
+          )}
+        </nav>
       </header>
 
-      <main className="mx-auto max-w-7xl space-y-4 px-4 pb-16">
-        <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
-          {[["Transactions processed", txs.length], ["Flagged (med+high)", flagged.length], ["High risk", high.length], ["Avg scoring time (browser)", `${avg.toFixed(3)} ms`]].map(([l, v]) => (
-            <Card key={l as string}><div className="text-xs text-muted-foreground">{l}</div><div className="mt-1 text-2xl font-bold">{v}</div></Card>
-          ))}
-        </div>
-
-        <div className="grid gap-4 lg:grid-cols-3">
-          <Card title={`Live feed ${live ? "· running" : "· paused"}`}>
-            <ul className="max-h-80 space-y-1 overflow-auto text-sm">
-              {txs.slice(0, 15).map((t) => (
-                <li key={t.id} onClick={() => setSel(t)} className="flex cursor-pointer items-center justify-between rounded px-2 py-1 hover:bg-accent">
-                  <span className="font-mono text-xs">{t.id}</span><span>${t.amount}</span><span className="w-8 text-right">{t.score}</span><Badge tier={t.tier} />
-                </li>
-              ))}
-            </ul>
-          </Card>
-
-          <Card title="Score a transaction">
-            <form onSubmit={submit} className="space-y-3 text-sm">
-              <label className="block">Amount (demo $)<input className={input} type="number" min="0.01" step="0.01" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} /></label>
-              <label className="block">Usual amount (demo $)<input className={input} type="number" min="0.01" step="0.01" value={form.usual} onChange={(e) => setForm({ ...form, usual: e.target.value })} /></label>
-              <label className="block">Unusual location?
-                <select className={input} value={form.loc} onChange={(e) => setForm({ ...form, loc: e.target.value })}><option value="no">No</option><option value="yes">Yes</option></select>
-              </label>
-              <label className="block">Transactions in last hour<input className={input} type="number" min="0" value={form.freq} onChange={(e) => setForm({ ...form, freq: e.target.value })} /></label>
-              <button className="w-full rounded-md bg-primary py-2 font-semibold text-primary-foreground hover:opacity-90">Score & add</button>
-              <p className="text-xs text-muted-foreground">No personal or banking details are requested.</p>
-            </form>
-          </Card>
-
-          <Card title="Transaction detail">
-            {sel ? (
-              <div className="space-y-2 text-sm">
-                <div className="flex items-center justify-between"><span className="font-mono">{sel.id}</span><Badge tier={sel.tier} /></div>
-                <div className="text-xs text-warning">Illustrative baseline rule score — not a trained model or real fraud prediction</div>
-                <div className="text-4xl font-bold">{sel.score}<span className="text-base text-muted-foreground">/100</span></div>
-                <div className="h-2 rounded bg-muted"><div className="h-2 rounded bg-primary" style={{ width: `${sel.score}%` }} /></div>
-                <dl className="grid grid-cols-2 gap-1 text-muted-foreground">
-                  <dt>Account</dt><dd className="text-foreground">{sel.account}</dd>
-                  <dt>Merchant</dt><dd className="text-foreground">{sel.merchant}</dd>
-                  <dt>Amount / usual</dt><dd className="text-foreground">${sel.amount} / ${sel.usualAmount}</dd>
-                  <dt>Unusual location</dt><dd className="text-foreground">{sel.unusualLocation ? "Yes" : "No"}</dd>
-                  <dt>Last-hour count</dt><dd className="text-foreground">{sel.recentCount}</dd>
-                </dl>
-                <h3 className="pt-2 font-semibold">Why this score</h3>
-                <ul className="list-disc pl-5">{sel.reasons.map((r) => <li key={r}>{r}</li>)}</ul>
+      <main>
+        <section className="portfolio-hero" id="home">
+          <div className="portfolio-container portfolio-hero-grid">
+            <div className="portfolio-hero-copy">
+              <p className="portfolio-kicker"><span className="portfolio-status-dot" /> HELLO, WORLD!</p>
+              <h1 className="font-portfolio-display">Hi, I’m <span>{portfolioData.profile.firstName}</span><b>.</b></h1>
+              <p className="portfolio-hero-role">Java Developer <span aria-hidden="true">/</span> Software Developer</p>
+              <p className="portfolio-hero-intro">{portfolioData.profile.introduction}</p>
+              <p className="portfolio-education-line">
+                <GraduationCap aria-hidden="true" />
+                <span>B.Tech CSE (AI &amp; ML) <i /> Class of {portfolioData.profile.graduationYear}</span>
+              </p>
+              <div className="portfolio-tech-badges" aria-label="Focus areas">
+                {["Java", "Python", "AI & ML", "DSA"].map((skill) => <span key={skill}>{skill}</span>)}
               </div>
-            ) : <p className="text-sm text-muted-foreground">Select a transaction to see its explanation.</p>}
-          </Card>
-        </div>
-
-        <div className="grid gap-4 lg:grid-cols-3">
-          <Card title="Transactions" className="lg:col-span-2">
-            <input className={`${input} mb-3`} placeholder="Search ID, account, merchant, tier…" value={q} onChange={(e) => setQ(e.target.value)} />
-            <div className="max-h-96 overflow-auto">
-              <table className="w-full text-sm">
-                <thead className="sticky top-0 bg-card text-xs text-muted-foreground">
-                  <tr>{th("id", "ID")}{th("merchant", "Merchant")}{th("amount", "Amount")}{th("score", "Score")}{th("tier", "Tier")}{th("time", "Time")}</tr>
-                </thead>
-                <tbody>
-                  {rows.map((t) => (
-                    <tr key={t.id} onClick={() => setSel(t)} className={`cursor-pointer border-t border-border hover:bg-accent ${sel?.id === t.id ? "bg-accent" : ""}`}>
-                      <td className="px-2 py-1.5 font-mono text-xs">{t.id}</td><td className="px-2">{t.merchant}</td><td className="px-2">${t.amount}</td>
-                      <td className="px-2">{t.score}</td><td className="px-2"><Badge tier={t.tier} /></td><td className="px-2 text-xs text-muted-foreground">{new Date(t.time).toLocaleTimeString()}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+              <div className="portfolio-hero-actions">
+                <Button asChild className="portfolio-primary-button">
+                  <a href="#projects">Explore projects <ArrowRight aria-hidden="true" /></a>
+                </Button>
+                <Button asChild variant="outline" className="portfolio-outline-button">
+                  <a href="#contact">Contact me <ArrowUpRight aria-hidden="true" /></a>
+                </Button>
+                {portfolioData.links.resumePath ? (
+                  <Button asChild variant="ghost" className="portfolio-resume-button">
+                    <a href={portfolioData.links.resumePath} download><Download aria-hidden="true" /> Download resume</a>
+                  </Button>
+                ) : (
+                  <Button variant="ghost" className="portfolio-resume-button" onClick={downloadResume}>
+                    <Download aria-hidden="true" /> Download resume
+                  </Button>
+                )}
+              </div>
+              {resumeNotice && !portfolioData.links.resumePath && (
+                <p className="portfolio-inline-note" role="status">A resume PDF has not been provided yet, so there is no file to download.</p>
+              )}
+              <div className="portfolio-social-row" aria-label="Profile links">
+                {portfolioData.links.github ? (
+                  <a href={portfolioData.links.github} target="_blank" rel="noreferrer"><Github aria-hidden="true" /> GitHub <ExternalLink aria-hidden="true" /></a>
+                ) : <span title="GitHub profile URL not provided"><Github aria-hidden="true" /> GitHub link not added</span>}
+                {portfolioData.links.linkedin ? (
+                  <a href={portfolioData.links.linkedin} target="_blank" rel="noreferrer"><Linkedin aria-hidden="true" /> LinkedIn <ExternalLink aria-hidden="true" /></a>
+                ) : <span title="LinkedIn profile URL not provided"><Linkedin aria-hidden="true" /> LinkedIn link not added</span>}
+              </div>
             </div>
-          </Card>
-          <Card title={`Alert queue (${alerts.length})`}>
-            <ul className="max-h-96 space-y-2 overflow-auto">
-              {alerts.sort((a, b) => b.score - a.score).map((t) => (
-                <li key={t.id} className="rounded-lg border border-border p-2 text-sm">
-                  <div className="flex items-center justify-between"><button onClick={() => setSel(t)} className="font-mono text-xs underline">{t.id}</button><Badge tier={t.tier} /></div>
-                  <div className="mt-1 text-xs text-muted-foreground">{t.reasons[0]}</div>
-                  <button onClick={() => setReviewed((s) => new Set(s).add(t.id))} className="mt-2 rounded border border-border px-2 py-0.5 text-xs hover:bg-accent">Mark reviewed</button>
-                </li>
-              ))}
-              {!alerts.length && <li className="text-sm text-muted-foreground">No open alerts.</li>}
-            </ul>
-          </Card>
-        </div>
-
-        <div className="grid gap-4 lg:grid-cols-2">
-          <Card title="How scoring works (baseline)">
-            <ul className="list-disc space-y-1 pl-5 text-sm">
-              <li>Amount ≥ 5× usual: +40 · ≥ 2× usual: +20</li>
-              <li>Unusual location: +30</li>
-              <li>≥ 10 transactions/hour: +30 · ≥ 5: +15</li>
-              <li>Amount ≥ 5,000: +10 · capped at 100</li>
-              <li>Tiers: Low &lt; 40 · Medium 40–69 · High ≥ 70</li>
-            </ul>
-            <p className="mt-2 text-xs text-muted-foreground">Hand-written rules for demonstration. Weights are illustrative, not validated against real data. No accuracy is claimed.</p>
-          </Card>
-          <Card title="IBM Z / LinuxONE Integration Plan">
-            <p className="mb-2 text-xs font-semibold text-warning">Planned only — this prototype is NOT deployed on IBM Z or LinuxONE hardware.</p>
-            <ol className="list-decimal space-y-1 pl-5 text-sm">
-              <li>Port the scoring rules to a Python service (e.g. FastAPI) that could run on LinuxONE.</li>
-              <li>Train a model (e.g. scikit-learn) on a public synthetic fraud dataset and compare it to this baseline.</li>
-              <li>Explore IBM Z options for in-transaction inference (e.g. ONNX models, IBM's AI toolkits for Z) — to be evaluated.</li>
-              <li>Stream transactions via a message queue instead of browser simulation.</li>
-              <li>Measure latency on target hardware before making any performance claims.</li>
-            </ol>
-          </Card>
-        </div>
-
-        <Card title="Project overview & architecture">
-          <div className="grid gap-4 text-sm md:grid-cols-2">
-            <p>ZentraX SentinelAI is a student hackathon prototype showing how a risk-scoring dashboard could support real-time decisions. Everything runs in the browser: a simulator generates fictional transactions, a transparent rule function scores each one, and the UI shows metrics, alerts and explanations.</p>
-            <pre className="overflow-auto rounded-md bg-background p-3 text-xs">{`Simulator / Form
-      │
-      ▼
-scoreTx() rules  ──► score 0-100 + reasons + tier
-      │
-      ▼
-Dashboard state ──► metrics · feed · table · alerts · detail`}</pre>
+            <div className="portfolio-hero-art-wrap">
+              <div className="portfolio-art-index"><span>VJ / 01</span><span>PERSONAL PORTFOLIO</span></div>
+              <PortfolioScene />
+              <div className="portfolio-art-legend">
+                <span><i className="portfolio-legend-dot portfolio-legend-electric" /> BUILD</span>
+                <span><i className="portfolio-legend-dot portfolio-legend-violet" /> LEARN</span>
+                <span><i className="portfolio-legend-dot portfolio-legend-mint" /> SOLVE</span>
+              </div>
+              <div className="portfolio-art-bottom"><span>HUMAN CURIOSITY / DIGITAL CRAFT</span><ArrowDown aria-hidden="true" /></div>
+            </div>
           </div>
-          <p className="mt-2 text-xs text-muted-foreground">No backend, no security hardening, no real data. See README.md for details.</p>
-        </Card>
+          <div className="portfolio-hero-foot portfolio-container"><span>01 — DEVELOPER PROFILE</span><span>SCROLL TO EXPLORE <ArrowDown aria-hidden="true" /></span></div>
+        </section>
+
+        <section className="portfolio-section portfolio-container" id="about">
+          <SectionHeading index="01" title="About me" subtitle="Getting to know the developer behind the code." />
+          <div className="portfolio-about-grid">
+            <div className="portfolio-about-copy">
+              {portfolioData.profile.about.map((paragraph) => <p key={paragraph}>{paragraph}</p>)}
+              <div className="portfolio-learning-path">
+                <div><span>NOW</span><p>Strengthening fundamentals and practicing DSA</p></div>
+                <div><span>NEXT</span><p>Building practical projects and solving problems</p></div>
+                <div><span>AIM</span><p>Growing as a software developer</p></div>
+              </div>
+            </div>
+            <div className="portfolio-fact-grid">
+              <article className="portfolio-fact portfolio-panel"><GraduationCap aria-hidden="true" /><span>Degree</span><strong>B.Tech CSE</strong><small>AI &amp; ML specialization</small></article>
+              <article className="portfolio-fact portfolio-panel"><FileText aria-hidden="true" /><span>Graduation year</span><strong>{portfolioData.profile.graduationYear}</strong><small>Class of {portfolioData.profile.graduationYear}</small></article>
+              <article className="portfolio-fact portfolio-panel"><Code2 aria-hidden="true" /><span>Primary language</span><strong>Java</strong><small>Also working with Python</small></article>
+              <article className="portfolio-fact portfolio-panel"><ArrowRight aria-hidden="true" /><span>Career focus</span><strong>Software development</strong><small>Problem solving &amp; AI/ML</small></article>
+            </div>
+          </div>
+        </section>
+
+        <section className="portfolio-section portfolio-container" id="skills">
+          <SectionHeading index="02" title="Technologies I work with" subtitle="My current technical toolkit and areas of learning." />
+          <div className="portfolio-skills-grid">
+            {portfolioData.skills.map((group, index) => {
+              const Icon = skillIcons[group.icon as keyof typeof skillIcons] ?? Code2;
+              return (
+                <article className={`portfolio-skill-card portfolio-panel portfolio-skill-card-${index + 1}`} key={group.name}>
+                  <div className="portfolio-skill-heading"><Icon aria-hidden="true" /><span>0{index + 1}</span></div>
+                  <h3>{group.name}</h3>
+                  <ul>{group.items.map((skill) => <li key={skill}>{skill}</li>)}</ul>
+                </article>
+              );
+            })}
+          </div>
+          <p className="portfolio-no-ratings"><span /> No proficiency percentages — just a toolkit that keeps growing.</p>
+        </section>
+
+        <section className="portfolio-section portfolio-container" id="projects">
+          <SectionHeading index="03" title="Featured projects" subtitle="Projects built while learning, experimenting, and putting ideas into practice." />
+          <div className="portfolio-project-toolbar">
+            <div className="portfolio-project-filters" aria-label="Filter projects">
+              {projectFilters.map((option) => (
+                <Button
+                  className="portfolio-filter-button"
+                  key={option}
+                  variant={filter === option ? "default" : "outline"}
+                  size="sm"
+                  onClick={() => { setFilter(option); setSelectedProject(null); }}
+                  aria-pressed={filter === option}
+                >
+                  {option}
+                </Button>
+              ))}
+            </div>
+            <span className="portfolio-project-count">{filteredProjects.length} {filteredProjects.length === 1 ? "project" : "projects"}</span>
+          </div>
+          {filteredProjects.length > 0 ? (
+            <div className="portfolio-project-grid">
+              {filteredProjects.map((project, index) => (
+                <article className="portfolio-project-card portfolio-panel" key={project.id}>
+                  <ProjectArtwork project={project} />
+                  <div className="portfolio-project-body">
+                    <div className="portfolio-project-meta"><span>{project.category === "Other" ? "PROJECT" : project.category.toUpperCase()}</span><span>0{index + 1}</span></div>
+                    <h3 className="font-portfolio-display">{project.title}</h3>
+                    <p className="portfolio-project-description">{project.description}</p>
+                    <div className="portfolio-project-tags">
+                      {project.technologies.length > 0
+                        ? project.technologies.map((technology) => <span key={technology}>{technology}</span>)
+                        : <span>Technology details not provided</span>}
+                    </div>
+                    <div className="portfolio-project-actions">
+                      <Button variant="outline" size="sm" disabled title="A repository URL has not been provided."><Github aria-hidden="true" /> Repo link not added</Button>
+                      <Button variant="outline" size="sm" disabled title="A live demo URL has not been provided."><ExternalLink aria-hidden="true" /> Demo not added</Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="portfolio-details-button"
+                        onClick={() => setSelectedProject((current) => current?.id === project.id ? null : project)}
+                        aria-expanded={selectedProject?.id === project.id}
+                      >
+                        {selectedProject?.id === project.id ? "Close details" : "View details"} <ArrowUpRight aria-hidden="true" />
+                      </Button>
+                    </div>
+                  </div>
+                </article>
+              ))}
+            </div>
+          ) : (
+            <p className="portfolio-empty-state">No projects are listed in this category yet.</p>
+          )}
+          {selectedProject && (
+            <div className="portfolio-project-detail portfolio-panel" role="region" aria-label={`${selectedProject.title} details`}>
+              <div><p className="portfolio-eyebrow">PROJECT NOTES</p><h3 className="font-portfolio-display">{selectedProject.title}</h3></div>
+              <div>
+                <p>{selectedProject.description}</p>
+                <p>{selectedProject.technologies.length > 0 ? `Technologies: ${selectedProject.technologies.join(", ")}.` : "Technology details have not been supplied yet."}</p>
+                <p>Repository and live demo links have not been provided.</p>
+              </div>
+            </div>
+          )}
+        </section>
+
+        <section className="portfolio-section portfolio-container" id="achievements">
+          <SectionHeading index="04" title="Achievements & milestones" subtitle="A few moments that reflect commitment, teamwork, and growth." />
+          <div className="portfolio-achievements">
+            {portfolioData.achievements.map((achievement) => (
+              <article className="portfolio-achievement portfolio-panel" key={achievement.title}>
+                <div className="portfolio-achievement-icon"><Trophy aria-hidden="true" /></div>
+                <div className="portfolio-achievement-copy"><span>{achievement.type} · MILESTONE</span><h3 className="font-portfolio-display">{achievement.title}</h3><p>{achievement.description}</p></div>
+                <ArrowUpRight className="portfolio-achievement-arrow" aria-hidden="true" />
+              </article>
+            ))}
+          </div>
+        </section>
+
+        <section className="portfolio-resume-band" id="resume">
+          <div className="portfolio-container portfolio-resume-layout">
+            <div className="portfolio-resume-mark"><FileText aria-hidden="true" /><span>CV / PDF</span></div>
+            <div className="portfolio-resume-copy"><p className="portfolio-eyebrow">A CLOSER LOOK</p><h2 className="font-portfolio-display">Explore my resume</h2><p>Discover my education, technical skills, projects, and achievements in detail.</p>{resumeNotice && !portfolioData.links.resumePath && <p className="portfolio-inline-note" role="status">A resume PDF has not been provided, so a download is not available yet.</p>}</div>
+            {portfolioData.links.resumePath ? (
+              <Button asChild className="portfolio-primary-button"><a href={portfolioData.links.resumePath} download><Download aria-hidden="true" /> Download resume</a></Button>
+            ) : (
+              <Button className="portfolio-primary-button" onClick={downloadResume}><Download aria-hidden="true" /> Download resume</Button>
+            )}
+          </div>
+        </section>
+
+        <section className="portfolio-section portfolio-container" id="contact">
+          <SectionHeading index="05" title="Let’s connect" subtitle="Learning, collaborating, and building meaningful things starts with a conversation." />
+          <div className="portfolio-contact-grid">
+            <div className="portfolio-contact-copy">
+              <p>{portfolioData.contactCopy}</p>
+              <div className="portfolio-contact-details">
+                <div className="portfolio-contact-line"><Mail aria-hidden="true" /><div><span>EMAIL</span>{portfolioData.links.email ? <a href={`mailto:${portfolioData.links.email}`}>{portfolioData.links.email}</a> : <p>Email address not added</p>}</div></div>
+                <div className="portfolio-contact-line"><Github aria-hidden="true" /><div><span>GITHUB</span>{portfolioData.links.github ? <a href={portfolioData.links.github} target="_blank" rel="noreferrer">Visit profile <ExternalLink aria-hidden="true" /></a> : <p>Profile link not added</p>}</div></div>
+                <div className="portfolio-contact-line"><Linkedin aria-hidden="true" /><div><span>LINKEDIN</span>{portfolioData.links.linkedin ? <a href={portfolioData.links.linkedin} target="_blank" rel="noreferrer">Visit profile <ExternalLink aria-hidden="true" /></a> : <p>Profile link not added</p>}</div></div>
+              </div>
+            </div>
+            <form className="portfolio-contact-form portfolio-panel" onSubmit={submitContactForm}>
+              <div className="portfolio-form-heading"><div><span>CONTACT FORM</span><h3 className="font-portfolio-display">Send a note</h3></div><Send aria-hidden="true" /></div>
+              <p className="portfolio-form-disclaimer">Message delivery is not configured. This form will not send or store your message.</p>
+              <div className="portfolio-form-row">
+                <div className="portfolio-form-field"><Label htmlFor="contact-name">Name</Label><Input id="contact-name" name="name" autoComplete="name" placeholder="Your name" required /></div>
+                <div className="portfolio-form-field"><Label htmlFor="contact-email">Email</Label><Input id="contact-email" name="email" type="email" autoComplete="email" placeholder="you@example.com" required /></div>
+              </div>
+              <div className="portfolio-form-field"><Label htmlFor="contact-subject">Subject</Label><Input id="contact-subject" name="subject" placeholder="What would you like to discuss?" required /></div>
+              <div className="portfolio-form-field"><Label htmlFor="contact-message">Message</Label><Textarea id="contact-message" name="message" placeholder="Write your message..." rows={4} required /></div>
+              {contactStatus && <p className="portfolio-inline-note" role="status">{contactStatus}</p>}
+              <Button type="submit" className="portfolio-primary-button portfolio-form-submit">Check form <ArrowRight aria-hidden="true" /></Button>
+            </form>
+          </div>
+        </section>
       </main>
+
+      <footer className="portfolio-footer">
+        <div className="portfolio-container portfolio-footer-top">
+          <a className="portfolio-brand" href="#home"><span className="portfolio-brand-mark">VJ</span><span className="portfolio-brand-name">Vadde Jhanshi</span></a>
+          <p>Designed and developed by Vadde Jhanshi</p>
+          <nav aria-label="Footer navigation">{navigation.map((item) => <a href={`#${item.id}`} key={item.id}>{item.label}</a>)}</nav>
+        </div>
+        <div className="portfolio-container portfolio-footer-bottom">
+          <span>© {new Date().getFullYear()} Vadde Jhanshi</span>
+          <span>BUILT WITH CURIOSITY <span className="portfolio-footer-dot">·</span> ALWAYS LEARNING</span>
+          <Button asChild variant="ghost" size="sm" className="portfolio-back-top"><a href="#home">Back to top <ArrowUpRight aria-hidden="true" /></a></Button>
+        </div>
+      </footer>
     </div>
   );
 }
+
+export const Route = createFileRoute("/")({
+  ssr: false,
+  head: () => ({
+    meta: [
+      { title: "Vadde Jhanshi | Java Developer & Software Developer" },
+      { name: "description", content: "Explore the portfolio of Vadde Jhanshi, a B.Tech CSE student specializing in AI and ML, passionate about Java development, software engineering, and building practical projects." },
+      { property: "og:title", content: "Vadde Jhanshi | Java Developer & Software Developer" },
+      { property: "og:description", content: "Explore the portfolio of Vadde Jhanshi, a B.Tech CSE student specializing in AI and ML, passionate about Java development, software engineering, and building practical projects." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
+    ],
+    links: [
+      { rel: "preconnect", href: "https://fonts.googleapis.com" },
+      { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
+      { rel: "stylesheet", href: "https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" },
+      { rel: "icon", href: "/favicon-vj.svg", type: "image/svg+xml" },
+    ],
+  }),
+  component: App,
+});
